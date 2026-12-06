@@ -91,7 +91,12 @@ export function createRadar(api: BankrApi, o: RadarOptions): Radar {
           out.push(...(await pollChain(chain)));
         } catch (e) {
           // One chain failing (429, timeout) should not kill the feed for the others.
-          console.error(`[${chain}] poll failed: ${(e as Error).message}`);
+          // The SDK wraps network and HTTP failures in a generic API_ERROR; the real reason
+          // (DNS, timeout, connection reset, HTTP status) is on `cause`, so print that too.
+          const err = e as Error & { code?: string; cause?: unknown };
+          const c = err.cause as (Error & { code?: string; cause?: { code?: string; message?: string } }) | undefined;
+          const why = c ? ` <- ${c.message}${c.cause ? ` (${c.cause.code ?? c.cause.message})` : c.code ? ` (${c.code})` : ""}` : "";
+          console.error(`[${chain}] poll failed: ${err.code ?? ""} ${err.message}${why}`);
         }
       }
       return out;
